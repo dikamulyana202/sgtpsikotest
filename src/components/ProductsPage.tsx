@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/contexts/AuthContext";
 import {
   Table,
   Pagination,
@@ -17,6 +19,7 @@ import {
   PlusOutlined,
   EditOutlined,
   DeleteOutlined,
+  LogoutOutlined,
 } from "@ant-design/icons";
 import axios from "axios";
 
@@ -35,17 +38,17 @@ interface Product {
 }
 
 export default function ProductsPage() {
-  // State untuk data products
+  //  data products
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(false);
 
-  // State untuk search dan pagination
+  // search dan pagination
   const [searchText, setSearchText] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [total, setTotal] = useState(0);
 
-  // State untuk modal
+  // Modal
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
@@ -53,33 +56,42 @@ export default function ProductsPage() {
   const [createForm] = Form.useForm();
   const [editForm] = Form.useForm();
 
+  //auth
+  const router = useRouter();
+  const { user, logout, getToken } = useAuth();
+
   // fetching api
   const getProducts = useCallback(async () => {
     setLoading(true);
-
     try {
+      const token = await getToken();
       const response = await axios.get("/api/products", {
         params: {
           page: currentPage,
           limit: pageSize,
           search: searchText,
         },
+        headers: { Authorization: `Bearer ${token}` },
       });
-
       setProducts(response.data.data);
       setTotal(response.data.pagination.total);
     } catch (error) {
       message.error("Gagal mengambil data produk");
-      console.error(error);
     }
-
     setLoading(false);
-  }, [currentPage, pageSize, searchText]);
+  }, [currentPage, pageSize, searchText, getToken]);
+
+  // redirect ke login jika tidak ada user
+  useEffect(() => {
+    if (!user) router.push("/login");
+  }, [user, router]);
 
   // initial fetch
   useEffect(() => {
     getProducts();
   }, [getProducts]);
+
+  if (!user) return null;
 
   const openEditModal = (product: Product) => {
     setSelectedProduct(product);
@@ -96,7 +108,10 @@ export default function ProductsPage() {
   const handleCreate = async (values: any) => {
     setLoading(true);
     try {
-      await axios.post("/api/product", values);
+      const token = await getToken();
+      await axios.post("/api/product", values, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
       message.success("Produk berhasil dibuat");
       setShowCreateModal(false);
       createForm.resetFields();
@@ -111,10 +126,17 @@ export default function ProductsPage() {
   const handleEdit = async (values: any) => {
     setLoading(true);
     try {
-      await axios.put("/api/product", {
-        product_id: selectedProduct?.product_id,
-        ...values,
-      });
+      const token = await getToken();
+      await axios.put(
+        "/api/product",
+        {
+          product_id: selectedProduct?.product_id,
+          ...values,
+        },
+        {
+          headers: { Authorization: `Bearer ${token}` },
+        }
+      );
       message.success("Produk berhasil diupdate");
       setShowEditModal(false);
       getProducts();
@@ -211,14 +233,26 @@ export default function ProductsPage() {
         }}
       >
         <Title level={2}>Product Management</Title>
-        <Button
-          type="primary"
-          icon={<PlusOutlined />}
-          size="large"
-          onClick={() => setShowCreateModal(true)}
-        >
-          Create Product
-        </Button>
+        <Space>
+          <span>Welcome, {user?.email}</span>
+          <Button
+            icon={<LogoutOutlined />}
+            onClick={async () => {
+              await logout();
+              router.push("/login");
+            }}
+          >
+            Logout
+          </Button>
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            size="large"
+            onClick={() => setShowCreateModal(true)}
+          >
+            Create Product
+          </Button>
+        </Space>
       </div>
 
       {/* Search Box */}
